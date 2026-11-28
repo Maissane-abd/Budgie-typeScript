@@ -10,6 +10,8 @@ Application web de gestion financière personnelle et de prévisions budgétaire
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Express](https://img.shields.io/badge/Express_5-333333?logo=express&logoColor=white)](https://expressjs.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL_15-4169e1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-2496ed?logo=docker&logoColor=white)](https://www.docker.com/)
+[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088ff?logo=githubactions&logoColor=white)](https://github.com/features/actions)
 
 **[Application](https://monbudgie.fr)** · **[Changelog v2](CHANGELOG.md)** · **[Roadmap v2.1](docs/roadmap-v2.1.md)**
 
