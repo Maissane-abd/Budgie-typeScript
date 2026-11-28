@@ -6,7 +6,6 @@
       <PrevisionsControls
         v-model="targetDate"
         :loading="loading"
-        @change="fetchPrevisions"
         @refresh="fetchPrevisions"
       />
 
@@ -14,9 +13,7 @@
         {{ error }}
       </div>
 
-      <div v-if="loading && !previsions" class="loading">
-        Chargement des prévisions...
-      </div>
+      <div v-if="loading && !previsions" class="loading">Chargement des prévisions...</div>
 
       <div v-else-if="previsions" class="previsions-content">
         <div class="summary-cards" v-if="selectedAccount">
@@ -34,17 +31,17 @@
           </div>
           <div class="summary-card">
             <div class="summary-label">Évolution</div>
-              <div
-                class="summary-value"
-                :class="{
-                  positive: selectedAccountEvolution >= 0,
-                  negative: selectedAccountEvolution < 0
-                }"
-              >
-                {{ formatCurrency(selectedAccountEvolution) }}
-              </div>
+            <div
+              class="summary-value"
+              :class="{
+                positive: selectedAccountEvolution >= 0,
+                negative: selectedAccountEvolution < 0,
+              }"
+            >
+              {{ formatCurrency(selectedAccountEvolution) }}
             </div>
           </div>
+        </div>
 
         <div class="account-tabs" v-if="previsions.accounts && previsions.accounts.length > 0">
           <button
@@ -84,14 +81,14 @@
                   <div
                     class="chart-bar positive"
                     :style="{
-                      height: `${Math.abs((month.income / maxMonthlyValue) * 100)}%`
+                      height: `${Math.abs((month.income / maxMonthlyValue) * 100)}%`,
                     }"
                     :title="`Revenus: ${formatCurrency(month.income)}`"
                   ></div>
                   <div
                     class="chart-bar negative"
                     :style="{
-                      height: `${Math.abs((month.expense / maxMonthlyValue) * 100)}%`
+                      height: `${Math.abs((month.expense / maxMonthlyValue) * 100)}%`,
                     }"
                     :title="`Dépenses: ${formatCurrency(month.expense)}`"
                   ></div>
@@ -104,17 +101,15 @@
           </div>
 
           <!-- BUG -->
-          <PrevisionsTable 
-          :details="account.monthly_details" 
-          />
-
+          <PrevisionsTable :details="account.monthly_details" />
         </div>
       </div>
     </div>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type { Forecast, Id, ApiError } from '@/types/models';
 import { ref, computed, onMounted } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
@@ -123,14 +118,15 @@ import PrevisionsHeader from '@/components/previsions/PrevisionsHeader.vue';
 import PrevisionsControls from '@/components/previsions/PrevisionsControls.vue';
 import PrevisionsTable from '@/components/previsions/PrevisionsTable.vue';
 const router = useRouter();
-import {API_BASE} from '@/config/api.js'
+import { API_BASE } from '@/config/api';
+import { maxForecastDate } from '@/utils/forecastDate';
 // const API_BASE = 'https://budgie-api-s1yz.onrender.com/api';
 
-const previsions = ref(null);
+const previsions = ref<Forecast | null>(null);
 const loading = ref(false);
 const error = ref('');
 const targetDate = ref('');
-const activeAccountId = ref(null); // ID du compte actuellement affiché
+const activeAccountId = ref<Id | null>(null); // ID du compte actuellement affiché
 
 // Initialiser la date cible à 1 an dans le futur
 const oneYearFromNow = new Date();
@@ -142,7 +138,7 @@ const selectedAccount = computed(() => {
   if (!previsions.value || !previsions.value.accounts || !activeAccountId.value) {
     return null;
   }
-  return previsions.value.accounts.find(acc => acc.account_id === activeAccountId.value);
+  return previsions.value.accounts.find((acc) => acc.account_id === activeAccountId.value);
 });
 
 // Computed pour les valeurs du compte sélectionné
@@ -161,13 +157,17 @@ const selectedAccountEvolution = computed(() => {
 const maxMonthlyValue = computed(() => {
   if (!previsions.value || !selectedAccount.value) return 1;
   let max = 0;
-  selectedAccount.value.monthly_details.forEach(month => {
+  selectedAccount.value.monthly_details.forEach((month) => {
     max = Math.max(max, Math.abs(month.income), Math.abs(month.expense));
   });
   return max || 1;
 });
 
 async function fetchPrevisions() {
+  if (targetDate.value > maxForecastDate()) {
+    error.value = 'La date cible ne peut pas dépasser 100 ans à partir d’aujourd’hui.';
+    return;
+  }
   loading.value = true;
   error.value = '';
 
@@ -178,31 +178,34 @@ async function fetchPrevisions() {
       return;
     }
 
-    const res = await axios.get(`${API_BASE}/previsions`, {
+    const res = await axios.get<Forecast>(`${API_BASE}/previsions`, {
       params: {
-        target_date: targetDate.value
+        target_date: targetDate.value,
       },
       headers: {
-        Authorization: `Bearer ${token}`
-      }
+        Authorization: `Bearer ${token}`,
+      },
     });
 
     previsions.value = res.data;
 
     // Si on a des comptes et qu'aucun n'est sélectionné, on prend le premier
     if (previsions.value.accounts && previsions.value.accounts.length > 0) {
-      if (!activeAccountId.value || !previsions.value.accounts.find(a => a.account_id === activeAccountId.value)) {
+      if (
+        !activeAccountId.value ||
+        !previsions.value.accounts.find((a) => a.account_id === activeAccountId.value)
+      ) {
         activeAccountId.value = previsions.value.accounts[0].account_id;
       }
     }
   } catch (err) {
     console.error('Erreur lors du chargement des prévisions:', err);
-    if (err.response?.status === 401) {
+    if (axios.isAxiosError<ApiError>(err) && err.response?.status === 401) {
       localStorage.removeItem('budgie_token');
       router.push('/login');
     } else {
       error.value =
-        err.response?.data?.error ||
+        (axios.isAxiosError<ApiError>(err) ? err.response?.data?.error : undefined) ||
         'Erreur lors du chargement des prévisions. Réessaie plus tard.';
     }
   } finally {
@@ -212,15 +215,15 @@ async function fetchPrevisions() {
 
 // --- FONCTIONS UTILITAIRES (Nécessaires pour le Graphique et le Résumé) ---
 
-function formatCurrency(amount) {
+function formatCurrency(amount: number | string | null | undefined) {
   if (amount === undefined || amount === null) return '0,00 €';
   return new Intl.NumberFormat('fr-FR', {
     style: 'currency',
-    currency: 'EUR'
-  }).format(amount);
+    currency: 'EUR',
+  }).format(Number(amount ?? 0));
 }
 
-function formatMonth(date) {
+function formatMonth(date: string) {
   if (!date) return '';
   const d = new Date(date);
   return d.toLocaleDateString('fr-FR', { month: 'short' });
@@ -239,7 +242,12 @@ onMounted(() => {
 .page-previsions {
   margin: 0;
   padding: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
 }
 
 .previsions-container {
@@ -427,8 +435,14 @@ onMounted(() => {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .account-header {
@@ -589,7 +603,8 @@ onMounted(() => {
   }
 
   /* --- MODIFICATION ICI : On cache le graphique sur mobile --- */
-  .chart-container, .details-table-wrapper {
+  .chart-container,
+  .details-table-wrapper {
     display: none;
   }
 

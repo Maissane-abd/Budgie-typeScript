@@ -18,7 +18,7 @@
         class="summary-value"
         :class="{
           positive: evolution >= 0,
-          negative: evolution < 0
+          negative: evolution < 0,
         }"
       >
         {{ formatCurrency(evolution) }}
@@ -27,7 +27,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 defineProps({
   startingBalance: {
     type: Number,
@@ -43,11 +43,11 @@ defineProps({
   },
 });
 
-function formatCurrency(amount) {
+function formatCurrency(amount: number | string | null | undefined) {
   return new Intl.NumberFormat('fr-FR', {
     style: 'currency',
-    currency: 'EUR'
-  }).format(amount);
+    currency: 'EUR',
+  }).format(Number(amount ?? 0));
 }
 </script>
 
@@ -99,4 +99,3 @@ function formatCurrency(amount) {
   color: #dc2626;
 }
 </style>
-

@@ -1,99 +1,126 @@
-<!-- src/views/LoginView.vue -->  
+<!-- src/views/LoginView.vue -->
 <template>
-  <section class="auth-card">
-    <h1 class="auth-title">Connexion</h1>
-    <p class="auth-subtitle">Ravi de te revoir</p>
-
-    <form class="auth-form" @submit.prevent="handleLogin">
-      <div>
-        <div class="auth-label">Email</div>
-        <input
-          v-model="email"
-          type="email"
-          class="auth-input"
-          placeholder="exemple@mail.com"
-          required
-        />
-      </div>
-
-      <div>
-        <div class="auth-label">Mot de passe</div>
-        <input
-          v-model="password"
-          type="password"
-          class="auth-input"
-          placeholder="••••••••"
-          required
-        />
-      </div>
-
-      <p v-if="error" class="auth-error">{{ error }}</p>
-      <p v-if="success" class="auth-success">{{ success }}</p>
-
-      <button class="auth-button" type="submit" :disabled="loading">
-        {{ loading ? "Connexion..." : "Se connecter" }}
-      </button>
-    </form>
-
-    <div class="auth-footer">
-      <RouterLink class="auth-link" to="/reset-password">
-        Mot de passe oublié ?
+  <div class="login-page">
+    <section class="auth-card">
+      <RouterLink class="auth-back-link" to="/">
+        <span aria-hidden="true">&larr;</span>
+        Retour à l’accueil
       </RouterLink>
-      <br />
-      <span>Pas encore de compte ? </span>
-      <RouterLink class="auth-link" to="/register">
-        Créer un compte
-      </RouterLink>
-    </div>
-  </section>
+      <h1 class="auth-title">Connexion</h1>
+      <p class="auth-subtitle">Ravi de te revoir</p>
+
+      <form class="auth-form" @submit.prevent="handleLogin">
+        <div>
+          <div class="auth-label">Email</div>
+          <input
+            v-model="email"
+            type="email"
+            class="auth-input"
+            placeholder="exemple@mail.com"
+            required
+            @invalid="handleEmailInvalid"
+          />
+        </div>
+
+        <div>
+          <div class="auth-label">Mot de passe</div>
+          <input
+            v-model="password"
+            type="password"
+            class="auth-input"
+            placeholder="••••••••"
+            required
+            @invalid="error = 'Entrez votre mot de passe.'"
+          />
+        </div>
+
+        <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
+        <p v-if="success" class="auth-success">{{ success }}</p>
+
+        <button class="auth-button" type="submit" :disabled="loading">
+          {{ loading ? 'Connexion...' : 'Se connecter' }}
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        <!-- <RouterLink class="auth-link" to="/reset-password"> Mot de passe oublié ? </RouterLink> -->
+        <br />
+        <span>Pas encore de compte ? </span>
+        <RouterLink class="auth-link" to="/register"> Créer un compte </RouterLink>
+      </div>
+    </section>
+  </div>
 </template>
 
-<script setup>
-import { ref } from "vue";
-import axios from "axios";
-import { RouterLink, useRoute } from "vue-router";
-import { useUserStore } from "@/stores/userStore";
-import { API_BASE } from "@/config/api";
+<script setup lang="ts">
+import type { User } from '@/stores/userStore';
+import type { ApiError } from '@/types/models';
+import { ref } from 'vue';
+import axios from 'axios';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { getLoginDestination } from '@/router/authGuard';
+import { useUserStore } from '@/stores/userStore';
+import { API_BASE } from '@/config/api';
 
-const email = ref("");
-const password = ref("");
+const email = ref('');
+const password = ref('');
 const loading = ref(false);
-const error = ref("");
-const success = ref("");
+const error = ref('');
+const success = ref('');
 const route = useRoute();
+const router = useRouter();
 const userStore = useUserStore();
 
 // const API_BASE = "https://budgie-api-s1yz.onrender.com/api";
 // const API_BASE = "http://localhost:5001/api"
 
+function handleEmailInvalid(event: Event) {
+  const input = event.currentTarget as HTMLInputElement;
+  error.value = input.validity.valueMissing
+    ? 'Entrez votre adresse e-mail.'
+    : 'Entrez une adresse e-mail valide.';
+}
+
 async function handleLogin() {
-  error.value = "";
-  success.value = "";
+  error.value = '';
+  success.value = '';
   loading.value = true;
 
   try {
-    const res = await axios.post(`${API_BASE}/auth/login`, {
+    const res = await axios.post<{ token: string; user: User }>(`${API_BASE}/auth/login`, {
       email: email.value,
       password: password.value,
     });
 
-    const token = res.data?.token;
-    const user = res.data?.user;
-    if (token) {
-      userStore.setUser(res.data.user);
-      localStorage.setItem("budgie_token", token);
-      userStore.setUser(user);
-      success.value = "Connexion réussie ✅";
-      // Rediriger vers la page d'origine ou la page d'accueil
-      const redirectTo = route.query.redirect || "/revenus";
-      window.location.href = redirectTo;
+    const { token, user } = res.data;
+    if (!token || !user) {
+      error.value = 'La réponse du serveur est invalide. Réessaie plus tard.';
+      return;
     }
-    
+
+    userStore.setUser(user);
+    localStorage.setItem('budgie_token', token);
+    success.value = 'Connexion réussie ✅';
+    await router.replace(getLoginDestination(router, route.query.redirect));
   } catch (err) {
     console.error(err);
-    error.value =
-      err.response?.data?.error ||
-      "Erreur lors de la connexion. Vérifie tes identifiants.";
+    const responseData = axios.isAxiosError<ApiError>(err) ? err.response?.data : undefined;
+    const responseError = responseData?.error || responseData?.message;
+    if (axios.isAxiosError(err) && err.response?.status === 401) {
+      error.value = 'Adresse e-mail ou mot de passe erroné.';
+    } else if (
+      responseError &&
+      /email|mail/i.test(responseError) &&
+      /invalid|valide/i.test(responseError)
+    ) {
+      error.value = 'Entrez une adresse e-mail valide.';
+    } else if (axios.isAxiosError(err) && !err.response) {
+      error.value = 'Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.';
+    } else if (axios.isAxiosError(err) && (err.response?.status ?? 0) >= 500) {
+      error.value = 'La connexion est momentanément indisponible. Réessayez plus tard.';
+    } else {
+      error.value = responseError || 'Erreur lors de la connexion. Réessayez plus tard.';
+    }
   } finally {
     loading.value = false;
   }
@@ -101,8 +128,14 @@ async function handleLogin() {
 </script>
 
 <style scoped>
+/*AUTH CARD*/
 
-  /*AUTH CARD*/
+.login-page {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 32px 24px;
+}
 
 .auth-card {
   margin: auto;
@@ -112,10 +145,6 @@ async function handleLogin() {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
   padding: 32px 32px 28px;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
 }
 
 /*TEXTS*/
@@ -156,7 +185,8 @@ async function handleLogin() {
   font-size: 14px;
   outline: none;
   background: #f9fafb;
-  transition: border-color var(--transition-fast),
+  transition:
+    border-color var(--transition-fast),
     box-shadow var(--transition-fast),
     background var(--transition-fast);
 }
@@ -181,7 +211,8 @@ async function handleLogin() {
   cursor: pointer;
   margin-top: 10px;
   box-shadow: 0 10px 25px rgba(63, 43, 150, 0.35);
-  transition: background var(--transition-fast),
+  transition:
+    background var(--transition-fast),
     transform var(--transition-fast),
     box-shadow var(--transition-fast);
 }

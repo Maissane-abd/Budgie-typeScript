@@ -6,31 +6,29 @@
         id="target-date"
         :value="modelValue"
         type="date"
+        :max="maxForecastDate()"
         class="date-input"
         @change="handleChange"
       />
     </div>
-    <button
-      class="refresh-btn"
-      :disabled="loading"
-      @click="$emit('refresh')"
-    >
+    <button class="refresh-btn" :disabled="loading" @click="$emit('refresh')">
       {{ loading ? 'Chargement...' : 'Actualiser' }}
     </button>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import { maxForecastDate } from '@/utils/forecastDate';
+
 defineProps({
   modelValue: String,
   loading: Boolean,
 });
 
-const emit = defineEmits(['update:modelValue', 'change', 'refresh']);
+const emit = defineEmits<{ 'update:modelValue': [value: string]; refresh: [] }>();
 
-function handleChange(event) {
-  emit('update:modelValue', event.target.value);
-  emit('change');
+function handleChange(event: Event) {
+  emit('update:modelValue', (event.target as HTMLInputElement).value);
 }
 </script>
 
@@ -91,4 +89,3 @@ function handleChange(event) {
   cursor: not-allowed;
 }
 </style>
-
